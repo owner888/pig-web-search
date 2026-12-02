@@ -146,6 +146,47 @@ final class WebToolsTest extends TestCase
         $this->assertSame(1, $result->details['successful']);
     }
 
+    /** upstream's image fetch: a picture the model sees, with a line saying what it is; the text is what is stored. */
+    public function testADirectImageIsShownToTheModel(): void
+    {
+        $web = new FakeTransport(['https://img.example/' => [200, "\x89PNG\r\n\x1a\npixels", ['Content-Type' => 'image/png']]]);
+
+        $result = Async::run(static fn (): AgentToolResult => (new WebTools(new Config(), $web))->fetchContent(['url' => 'https://img.example/chart.png']));
+
+        $this->assertInstanceOf(\Pig\Ai\ImageContent::class, $result->content[0]);
+        $this->assertSame(['image/png', base64_encode("\x89PNG\r\n\x1a\npixels")], [$result->content[0]->mimeType, $result->content[0]->data]);
+        $this->assertStringStartsWith('Image (image/png, 14 bytes)', $result->content[1]->text);
+        $this->assertTrue($result->details['hasImage']);
+        $this->assertArrayNotHasKey('image', \PigWebSearch\Storage::get($result->details['responseId'])['urls'][0]);
+    }
+
+    /**
+     * upstream's session storage: each result is written as a `web-search-results` entry, and a
+     * session's entries are what `get_search_content` reads after a restore — another's are gone.
+     */
+    public function testResultsAreWrittenToTheSessionAndReadBack(): void
+    {
+        $written = [];
+        Storage::persistWith(static function (array $data) use (&$written): void {
+            $written[] = $data;
+        });
+
+        try {
+            $web = new FakeTransport(['https://a.example/' => [200, 'kept text', ['Content-Type' => 'text/plain']]]);
+            $id = Async::run(static fn (): AgentToolResult => (new WebTools(new Config(), $web))->fetchContent(['url' => 'https://a.example/x.txt']))->details['responseId'];
+
+            $this->assertSame([[$id, 'fetch']], array_map(static fn (array $d): array => [$d['id'], $d['type']], $written));
+
+            Storage::restore([]);
+            $this->assertNull(Storage::get($id), 'another conversation does not see it');
+
+            Storage::restore(json_decode((string) json_encode($written), true));
+            $this->assertSame('kept text', (new WebTools(new Config()))->getSearchContent(['responseId' => $id])->content[0]->text);
+        } finally {
+            Storage::persistWith(null);
+        }
+    }
+
     public function testAStoredResultThatIsNotThereSaysSo(): void
     {
         $this->expectExceptionMessage('No stored results for responseId "nope"');

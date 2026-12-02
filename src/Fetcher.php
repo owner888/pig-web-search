@@ -19,11 +19,14 @@ use PigWebSearch\Reader\PublicUrl;
  * `pLimit(3)`. A private or local address is refused before any request, as upstream's
  * `ssrf-protection.ts` refuses it.
  *
- * Not ported: GitHub cloning, video, images, the hosted readers (Jina Reader, Firecrawl…) and the
- * fallback chain between them — `browse_web_page` is this package's answer to a page built by
- * JavaScript.
+ * A GitHub repository, file, folder, issue or pull request is read as GitHub (`GitHub`), and a
+ * direct image comes back as the picture itself (`image`), which the model sees, as upstream's
+ * `thumbnail`; pig resizes it on the way in, as it does any tool's picture.
  *
- * @phpstan-type Extracted array{url: string, title: string, content: string, error: ?string, mimeType?: string, status?: int, duration?: int}
+ * Not ported: video, the hosted readers (Jina Reader, Firecrawl…) and the fallback chain between
+ * them — `browse_web_page` is this package's answer to a page built by JavaScript.
+ *
+ * @phpstan-type Extracted array{url: string, title: string, content: string, error: ?string, mimeType?: string, status?: int, duration?: int, image?: array{data: string, mimeType: string}}
  */
 final class Fetcher
 {
@@ -31,7 +34,10 @@ final class Fetcher
     private const int MAX_BYTES = 10 * 1024 * 1024;
     private const int CONCURRENCY = 3;
 
-    public function __construct(private readonly ?HttpTransport $http = null)
+    /** upstream's `SUPPORTED_IMAGE_TYPES`: what a model is shown as a picture. */
+    private const array IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp', 'image/gif'];
+
+    public function __construct(private readonly ?HttpTransport $http = null, private readonly ?GitHub $github = null)
     {
     }
 
@@ -42,7 +48,7 @@ final class Fetcher
      * @param (\Closure(int, int): void)|null $progress called with how many are done and how many there are
      * @return list<Extracted>
      */
-    public function fetchAll(array $urls, ?AbortSignal $signal = null, ?\Closure $progress = null): array
+    public function fetchAll(array $urls, ?AbortSignal $signal = null, ?\Closure $progress = null, bool $forceClone = false): array
     {
         $results = [];
         $done = 0;
@@ -51,7 +57,7 @@ final class Fetcher
             $futures = [];
 
             foreach ($batch as $index => $url) {
-                $futures[$index] = Async::spawn(fn (): array => $this->fetch($url, $signal));
+                $futures[$index] = Async::spawn(fn (): array => $this->fetch($url, $signal, $forceClone));
             }
 
             foreach ($futures as $index => $future) {
@@ -70,7 +76,7 @@ final class Fetcher
     }
 
     /** @return Extracted */
-    public function fetch(string $url, ?AbortSignal $signal = null): array
+    public function fetch(string $url, ?AbortSignal $signal = null, bool $forceClone = false): array
     {
         $checked = PublicUrl::check($url);
 
@@ -79,6 +85,12 @@ final class Fetcher
         }
 
         $url = $checked['url'];
+        $github = ($this->github ?? new GitHub($this->http))->extract($url, $signal, $forceClone);
+
+        if ($github !== null) {
+            return $github;
+        }
+
         $activity = Activity::start(['type' => 'fetch', 'url' => $url]);
         $started = microtime(true);
 
@@ -113,6 +125,12 @@ final class Fetcher
 
         if (strlen($body) > self::MAX_BYTES) {
             return ['url' => $url, 'title' => '', 'content' => '', 'error' => 'Response exceeds ' . (self::MAX_BYTES >> 20) . ' MB', ...$meta];
+        }
+
+        if (in_array($type, self::IMAGE_TYPES, true)) {
+            $name = basename((string) parse_url($url, PHP_URL_PATH)) ?: $url;
+
+            return ['url' => $url, 'title' => $name, 'content' => "Image ({$type}, " . number_format(strlen($body)) . ' bytes)', 'error' => null, ...$meta, 'image' => ['data' => base64_encode($body), 'mimeType' => $type]];
         }
 
         try {

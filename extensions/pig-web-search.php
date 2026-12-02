@@ -13,6 +13,7 @@ use PigWebSearch\Config;
 use PigWebSearch\HeadlessBrowser;
 use PigWebSearch\Render;
 use PigWebSearch\Search\Searcher;
+use PigWebSearch\Storage;
 use PigWebSearch\WebTools;
 use Pig\Tui\Components\Text;
 
@@ -76,13 +77,14 @@ return function (ExtensionApi $pig): void {
     $pig->registerTool(new ToolDefinition(
         name: WebTools::FETCH_CONTENT,
         label: 'Fetch Content',
-        description: 'Fetch web pages and PDFs as readable text (Markdown). Content is stored for ' . WebTools::GET_SEARCH_CONTENT
+        description: 'Fetch web pages, PDFs, GitHub repos and direct images. Content is stored for ' . WebTools::GET_SEARCH_CONTENT
             . ' by responseId. For a page built by JavaScript that comes back empty, use browse_web_page.',
         parameters: [
             'type' => 'object',
             'properties' => [
                 'url' => ['type' => 'string'],
                 'urls' => ['type' => 'array', 'items' => ['type' => 'string']],
+                'forceClone' => ['type' => 'boolean', 'description' => 'Clone GitHub repos over the size limit'],
             ],
         ],
         execute: static function (string $id, array $params, ?Closure $onUpdate, ExtensionContext $ctx, ?AbortSignal $signal) use ($tools): AgentToolResult {
@@ -90,7 +92,7 @@ return function (ExtensionApi $pig): void {
         },
         renderCall: static fn (array $args, $theme): ?Text => Render::fetchCall($args, $theme),
         renderResult: static fn (AgentToolResult $result, $options, $theme): ?Text => Render::fetchResult($result, $options, $theme),
-        promptSnippet: 'Use to fetch URL content.',
+        promptSnippet: 'Use to fetch URL content, direct images, and GitHub repos.',
     ));
 
     // Tool: get_search_content
@@ -190,6 +192,17 @@ return function (ExtensionApi $pig): void {
             );
         },
     ));
+
+    // Stored results go into the session as upstream's `web-search-results` entries, and come back
+    // from the branch being talked on when a session starts or `/tree` moves.
+    Storage::persistWith(static function (array $data) use ($pig): void {
+        $pig->appendEntry(Storage::ENTRY_TYPE, $data);
+    });
+    $restore = static function (mixed $event, ExtensionContext $ctx): void {
+        Storage::restore(array_map(static fn ($entry): mixed => $entry->data, $ctx->store?->customEntries(Storage::ENTRY_TYPE) ?? []));
+    };
+    $pig->on('session_start', $restore);
+    $pig->on('session_tree', $restore);
 
     // The activity widget — upstream's `ctrl+shift+w`, the last ten requests while it is shown.
     $widget = ['visible' => false, 'unsubscribe' => null];

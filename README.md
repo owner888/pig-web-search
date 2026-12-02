@@ -19,7 +19,7 @@ No Composer dependencies and no API key needed. Reading a PDF needs `pdftotext` 
 | Tool | What it does |
 | --- | --- |
 | `web_search` | Searches the web. `query`, or `queries` (2–4 varied angles, up to three at a time); `numResults` (default 5, at most 20), `recencyFilter` (`day`, `week`, `month`, `year`), `domainFilter` (`-example.com` to exclude), `includeContent` (fetch the pages too), `category` (Exa), `provider`. Shows `[███░░░░░░░] the query` while it runs. Full results are stored by `responseId` |
-| `fetch_content` | Reads `url`, or `urls` in parallel: a page as Markdown, text and JSON as they are, a PDF as its text. A long page is cut at 30,000 characters with the `get_search_content` call that reads on |
+| `fetch_content` | Reads `url`, or `urls` in parallel: a page as Markdown, text and JSON as they are, a PDF as its text, a direct image as the image itself, a GitHub URL as the repository (below). A long page is cut at 30,000 characters with the `get_search_content` call that reads on |
 | `get_search_content` | Pages through what `web_search` and `fetch_content` stored: `responseId`, then `queryIndex`/`query` or `urlIndex`/`url`, `offset`, `limit`; or `findText` (one string or up to ten) with `findMode` `exact`, `case-insensitive` (default) or `fuzzy` for the passages that hold it |
 | `browse_web_page` | pig's own: renders the page in a headless Chrome and returns the text of the live DOM after its JavaScript has run — for single-page apps and docs sites that `fetch_content` returns empty |
 
@@ -53,6 +53,14 @@ DuckDuckGo last is pig's: upstream asks it only when named.
 
 Each key can be an environment variable instead: `EXA_API_KEY`, `BRAVE_API_KEY`, `TAVILY_API_KEY`, `JINA_API_KEY`, `PERPLEXITY_API_KEY`.
 
+### GitHub repositories
+
+A `github.com` URL is read as a repository: it is cloned (with `gh` when it is installed, `git` otherwise) into the system temp folder under `pig-github-repos/`, and the result is its path, the tree, and the README — or the file or folder the URL points to — so the model goes on with `read` and `bash` there. A repository over 350MB, or a URL at a full commit SHA, is shown through the GitHub API instead; `forceClone: true` clones it anyway. With `gh`, an issue or pull request URL is its body and comments.
+
+### Stored results
+
+What `web_search` and `fetch_content` store goes into the session as upstream's `web-search-results` entries, so a `responseId` still reads after pig restarts or the session is resumed, and `/tree` brings back the results of the branch it moves to.
+
 ### Activity widget and command
 
 `Ctrl+Shift+W` shows or hides the last ten requests above the prompt — search or page, target, HTTP status, time, ✓ or ✗.
@@ -61,7 +69,7 @@ Each key can be an environment variable instead: `EXA_API_KEY`, `BRAVE_API_KEY`,
 
 ### What is not ported
 
-The browser curator and summaries, `source_check`, the other search services, Gemini and OpenAI search, GitHub cloning, video and YouTube, images, authenticated fetches, the hosted page readers and the MCP server. Stored results last as long as pig's process, where upstream also keeps them in the session.
+The browser curator and summaries, `source_check`, the other search services, Gemini and OpenAI search, video and YouTube, authenticated fetches, the hosted page readers and the MCP server.
 
 ## Development
 

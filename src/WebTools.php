@@ -7,6 +7,7 @@ namespace PigWebSearch;
 use Closure;
 use Pig\Agent\AgentToolResult;
 use Pig\Ai\Http\HttpTransport;
+use Pig\Ai\ImageContent;
 use Pig\Ai\TextContent;
 use Pig\Async\AbortSignal;
 use Pig\Async\Async;
@@ -30,8 +31,11 @@ final class WebTools
 
     private readonly Config $config;
 
-    public function __construct(?Config $config = null, private readonly ?HttpTransport $http = null)
-    {
+    public function __construct(
+        ?Config $config = null,
+        private readonly ?HttpTransport $http = null,
+        private readonly ?GitHub $github = null,
+    ) {
         $this->config = $config ?? Config::load();
     }
 
@@ -128,7 +132,7 @@ final class WebTools
         if (($params['includeContent'] ?? false) === true && $urls !== []) {
             $covered = array_column($inline, null, 'url');
             $missing = array_values(array_filter($urls, static fn (string $url): bool => !isset($covered[$url])));
-            $fetched = $missing === [] ? [] : (new Fetcher($this->http))->fetchAll($missing, $signal);
+            $fetched = $missing === [] ? [] : (new Fetcher($this->http, $this->github))->fetchAll($missing, $signal);
             $byUrl = [...$covered, ...array_column($fetched, null, 'url')];
             $fetchId = Storage::id();
             Storage::store(['id' => $fetchId, 'type' => 'fetch', 'timestamp' => time(), 'urls' => array_values(array_map(static fn (string $url): array => $byUrl[$url] ?? ['url' => $url, 'title' => '', 'content' => '', 'error' => 'Not fetched'], $urls))]);
@@ -177,9 +181,16 @@ final class WebTools
         }
 
         $onUpdate?->__invoke(new AgentToolResult([new TextContent('Fetching ' . count($urls) . ' URL(s)...')], ['phase' => 'fetch', 'progress' => 0]));
-        $fetched = (new Fetcher($this->http))->fetchAll($urls, $signal, static function (int $done, int $total) use ($onUpdate): void {
+        $fetched = (new Fetcher($this->http, $this->github))->fetchAll($urls, $signal, static function (int $done, int $total) use ($onUpdate): void {
             $onUpdate?->__invoke(new AgentToolResult([new TextContent("Fetched {$done}/{$total} URL(s)...")], ['phase' => 'fetch', 'progress' => (float) ($done / $total)]));
-        });
+        }, ($params['forceClone'] ?? false) === true);
+        $images = array_map(static fn (array $r): ?array => $r['image'] ?? null, $fetched);
+        // upstream's `stripThumbnails()`: what is stored and handed to scripts is the text.
+        $fetched = array_map(static function (array $r): array {
+            unset($r['image']);
+
+            return $r;
+        }, $fetched);
         $responseId = Storage::id();
         Storage::store(['id' => $responseId, 'type' => 'fetch', 'timestamp' => time(), 'urls' => $fetched]);
         $successful = count(array_filter($fetched, static fn (array $r): bool => $r['error'] === null));
@@ -206,7 +217,8 @@ final class WebTools
                 );
             }
 
-            $content = [new TextContent($output)];
+            // A picture is shown to the model before its text, as upstream puts the thumbnail first.
+            $content = $images[0] !== null ? [new ImageContent($images[0]['data'], $images[0]['mimeType']), new TextContent($output)] : [new TextContent($output)];
 
             if (!$truncated) {
                 $content[] = new TextContent("\n---\nFull content is stored as responseId \"{$responseId}\". Use {$tool}({ responseId: \"{$responseId}\", urlIndex: 0, offset: 0 }) to retrieve it.");
@@ -215,7 +227,7 @@ final class WebTools
             return new AgentToolResult($content, [
                 'urls' => $urls, 'urlCount' => 1, 'successful' => 1, 'totalChars' => $full, 'title' => $result['title'],
                 'responseId' => $responseId, 'truncated' => $truncated, 'mimeType' => $result['mimeType'] ?? null,
-                'status' => $result['status'] ?? null, 'duration' => $result['duration'] ?? null,
+                'status' => $result['status'] ?? null, 'duration' => $result['duration'] ?? null, 'hasImage' => $images[0] !== null,
             ], structuredContent: $structured);
         }
 

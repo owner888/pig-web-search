@@ -9,7 +9,8 @@ Web search for pig, as a pig package: a PHP port of the core of
 - **Upstream is pi-web-access, file by file**: `WebTools` is `web-tool-core.ts` (the texts the model
   reads are upstream's, word for word), `Search\Searcher` is `search()` in `gemini-search.ts`,
   each `Search\*` provider is its `<provider>.ts`, `Activity` is `activity.ts`, `ContentFind` is
-  `content-find.ts`, `Storage` is `storage.ts`, `Render` is the tools' `renderCall`/`renderResult`
+  `content-find.ts`, `Storage` is `storage.ts` (and the session entries of `index.ts`), `GitHub` is
+  `github-extract.ts`, `github-api.ts` and `github-issue-pr.ts`, `Render` is the tools' `renderCall`/`renderResult`
   and `updateWidget()` in `index.ts`, `Fetcher` is the part of `extract.ts` this port has. The
   README names the release this is in step with; when upstream releases, read its CHANGELOG and
   the diff since then, port it, and move that name.

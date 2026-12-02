@@ -4,6 +4,14 @@ What changed, newest first, in pig's format: `## [x.y.z] - YYYY-MM-DD`, then onl
 have entries (`### New Features`, `### Added`, `### Changed`, `### Fixed`). Notes under
 `## Unreleased` belong to no version yet; the version itself lives in the git tag.
 
+## [0.3.0] - 2026-12-02
+
+### New Features
+
+- `fetch_content` reads a GitHub URL as the repository, as upstream does: cloned into the temp folder (`gh`, else `git`) and returned as its path, tree and README, or the file or folder the URL names; over 350MB, or at a full commit SHA, it is the GitHub API's view unless `forceClone: true`. With `gh`, an issue or pull request is its body and comments.
+- `fetch_content` returns a direct image URL as an image the model sees.
+- Stored results are written to the session as upstream's `web-search-results` entries and read back on `session_start` and `session_tree`, so a `responseId` survives a restart, a resume or a `/tree` move.
+
 ## [0.2.0] - 2026-12-02
 
 ### New Features
