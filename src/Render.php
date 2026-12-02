@@ -11,17 +11,12 @@ use Pig\Tui\Components\Text;
 
 /**
  * How the tools look in the transcript and the activity widget — upstream's `renderCall` and
- * `renderResult` (`index.ts`), its progress bar included: `[███░░░░░░░] the query` while it runs.
+ * `renderResult` (`index.ts`). Upstream's progress bar is pig's to draw: while a tool runs, its
+ * update's `details.progress` becomes `[███░░░░░░░] <the update's text>` in the terminal and a bar
+ * on `pig web`'s card, which never runs a `renderResult`; so the result renderers answer null then.
  */
 final class Render
 {
-    /** upstream's `"█".repeat(...) + "░".repeat(...)`, ten cells. */
-    public static function bar(float $progress): string
-    {
-        $filled = max(0, min(10, (int) floor($progress * 10)));
-
-        return str_repeat('█', $filled) . str_repeat('░', 10 - $filled);
-    }
 
     /** @param array<string, mixed> $args */
     public static function searchCall(array $args, Theme $theme): Text
@@ -54,14 +49,7 @@ final class Render
     {
         $details = is_array($result->details) ? $result->details : [];
 
-        if ($options->partial) {
-            $query = is_string($details['currentQuery'] ?? null) ? $details['currentQuery'] : '';
-            $label = $query !== '' ? (mb_strlen($query) > 40 ? mb_substr($query, 0, 37) . '...' : $query) : (is_string($details['phase'] ?? null) ? $details['phase'] : 'searching');
-
-            return new Text($theme->fg('accent', '[' . self::bar((float) ($details['progress'] ?? 0)) . "] {$label}"), 0, 0);
-        }
-
-        if ($options->isError || !isset($details['totalResults'])) {
+        if ($options->partial || $options->isError || !isset($details['totalResults'])) {
             return null;
         }
 
@@ -120,11 +108,7 @@ final class Render
     {
         $details = is_array($result->details) ? $result->details : [];
 
-        if ($options->partial) {
-            return new Text($theme->fg('accent', '[' . self::bar((float) ($details['progress'] ?? 0)) . '] fetching'), 0, 0);
-        }
-
-        if ($options->isError || !isset($details['successful'])) {
+        if ($options->partial || $options->isError || !isset($details['successful'])) {
             return null;
         }
 

@@ -12,7 +12,7 @@ use Pig\CodingAgent\Theme\Themes;
 use PigWebSearch\Activity;
 use PigWebSearch\Render;
 
-/** upstream's progress bar and activity lines. */
+/** upstream's result lines and activity widget. */
 final class RenderTest extends TestCase
 {
     #[\Override]
@@ -21,20 +21,14 @@ final class RenderTest extends TestCase
         Themes::initTheme('dark');
     }
 
-    public function testTheBarFillsInTenths(): void
-    {
-        $this->assertSame('░░░░░░░░░░', Render::bar(0.0));
-        $this->assertSame('█████░░░░░', Render::bar(0.5));
-        $this->assertSame('██████████', Render::bar(1.0));
-    }
-
-    public function testASearchInProgressIsTheBarAndTheQuery(): void
+    /** pig draws the bar from `details.progress` (and `pig web` too), so while it runs there is nothing to draw here. */
+    public function testWhileItRunsTheBarIsLeftToPig(): void
     {
         $theme = Themes::theme();
-        $partial = new AgentToolResult([new TextContent('')], ['phase' => 'search', 'progress' => 0.5, 'currentQuery' => str_repeat('q', 50)]);
-        $line = Render::searchResult($partial, new ToolRenderResultOptions(partial: true), $theme)?->render(120)[0] ?? '';
+        $partial = new AgentToolResult([new TextContent('Searching "q" (0/1 complete)...')], ['phase' => 'search', 'progress' => 0.5, 'currentQuery' => 'q']);
 
-        $this->assertStringContainsString('[█████░░░░░] ' . str_repeat('q', 37) . '...', preg_replace('/\e\[[0-9;]*m/', '', $line));
+        $this->assertNull(Render::searchResult($partial, new ToolRenderResultOptions(partial: true), $theme));
+        $this->assertNull(Render::fetchResult($partial, new ToolRenderResultOptions(partial: true), $theme));
     }
 
     public function testTheActivityWidgetListsEachRequest(): void

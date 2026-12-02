@@ -16,7 +16,8 @@ Web search for pig, as a pig package: a PHP port of the core of
   the diff since then, port it, and move that name.
 - **Where this is pig's on purpose**: DuckDuckGo is the last provider of `auto` (upstream asks it
   only when named); `includeContent` waits for the pages instead of fetching them in the
-  background; stored results live as long as the process; `browse_web_page` and `/search` are pig's.
+  background; the progress bar is pig's to draw (`details.progress`), so `renderResult` answers
+  null while a tool runs; `browse_web_page` and `/search` are pig's.
 - **The page reader is pig-antigravity's** `WebFetch` reader, copied to `src/Reader/` with its
   namespace changed. A fix to it is made in pig-antigravity first and copied here.
 

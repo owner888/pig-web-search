@@ -12,6 +12,10 @@ have entries (`### New Features`, `### Added`, `### Changed`, `### Fixed`). Note
 - `fetch_content` returns a direct image URL as an image the model sees.
 - Stored results are written to the session as upstream's `web-search-results` entries and read back on `session_start` and `session_tree`, so a `responseId` survives a restart, a resume or a `/tree` move.
 
+### Changed
+
+- The progress bar is drawn by pig from the updates' `details.progress`, in the terminal and now in `pig web` too, which never ran this package's `renderResult` and showed only the text. A pig older than 2.0.56 shows the update's text without a bar.
+
 ## [0.2.0] - 2026-12-02
 
 ### New Features
