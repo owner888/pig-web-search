@@ -84,7 +84,8 @@ final class WebSearchExtensionTest extends TestCase
         // Check registered custom tools
         $toolNames = array_map(static fn ($t) => $t->name, $searchExt->api->tools());
         $this->assertContains('web_search', $toolNames);
-        $this->assertContains('fetch_web_page', $toolNames);
+        $this->assertContains('fetch_content', $toolNames);
+        $this->assertContains('get_search_content', $toolNames);
         $this->assertContains('browse_web_page', $toolNames);
 
         // Check registered command

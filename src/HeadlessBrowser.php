@@ -13,7 +13,7 @@ use Throwable;
 /**
  * A page rendered by the Chrome on this machine, read through the DevTools Protocol.
  *
- * `fetch_web_page` reads what the server sent, which for a growing share of the web is an empty
+ * `fetch_content` reads what the server sent, which for a growing share of the web is an empty
  * shell and a script that builds the page. This is the other half: launch the Chrome that is
  * already installed in headless mode, navigate, wait for the load event, and read the text out
  * of the live DOM. Nothing is downloaded and nothing is bundled — no Puppeteer, no driver, no
@@ -113,7 +113,7 @@ final class HeadlessBrowser
         if ($binary === null) {
             throw new RuntimeException(
                 'No Chrome or Chromium is installed on this machine, so the page cannot be rendered. '
-                . 'Install Google Chrome (or set CHROME_PATH), or use fetch_web_page for the server-side HTML.',
+                . 'Install Google Chrome (or set CHROME_PATH), or use fetch_content for the server-side HTML.',
             );
         }
 

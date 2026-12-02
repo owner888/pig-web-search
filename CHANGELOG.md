@@ -4,6 +4,16 @@ What changed, newest first, in pig's format: `## [x.y.z] - YYYY-MM-DD`, then onl
 have entries (`### New Features`, `### Added`, `### Changed`, `### Fixed`). Notes under
 `## Unreleased` belong to no version yet; the version itself lives in the git tag.
 
+## [0.2.0] - 2026-12-02
+
+### New Features
+
+- A port of pi-web-access 0.48.0's core — `web_search` takes `queries` (up to three searched at a time), `numResults`, `recencyFilter`, `domainFilter`, `includeContent`, `category` and `provider`, and shows upstream's progress bar while it runs; `fetch_content` reads one or several URLs as Markdown (PDFs through `pdftotext`); `get_search_content` pages and finds (`findText`, `exact`/`case-insensitive`/`fuzzy`) through what both stored by `responseId`; `Ctrl+Shift+W` toggles the activity widget of the last ten requests. Searches go to Exa's free endpoint with no key, then Brave, Tavily, Jina and Perplexity where `~/.pig/agent/web-search.json` or the environment has a key, and DuckDuckGo last.
+
+### Changed
+
+- Changed `fetch_web_page` to upstream's `fetch_content`, and `web_search`'s `maxResults` to `numResults`. Pages are read as Markdown by pig-antigravity's reader (`src/Reader/`) instead of stripped to text; private and local addresses are refused. `browse_web_page` and `/search` stay.
+
 ## [0.1.0] - 2026-11-02
 
 ### New Features

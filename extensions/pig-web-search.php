@@ -3,19 +3,26 @@
 declare(strict_types=1);
 
 use Pig\Agent\AgentToolResult;
-use Pig\Ai\Http\HttpClient;
-use Pig\Ai\Http\Request;
 use Pig\Ai\TextContent;
 use Pig\Async\AbortSignal;
 use Pig\CodingAgent\Extensions\ToolDefinition;
 use Pig\CodingAgent\Extensions\ExtensionApi;
 use Pig\CodingAgent\Extensions\ExtensionContext;
+use PigWebSearch\Activity;
+use PigWebSearch\Config;
 use PigWebSearch\HeadlessBrowser;
+use PigWebSearch\Render;
+use PigWebSearch\Search\Searcher;
+use PigWebSearch\WebTools;
+use Pig\Tui\Components\Text;
 
 /*
- * pig-web-search — search the web and read pages, in pure PHP with no API key: `web_search`
- * (DuckDuckGo), `fetch_web_page` (the page's readable text), `browse_web_page` (the live DOM from
- * a headless Chrome, for pages built by JavaScript), and `/search <query>`.
+ * pig-web-search — a PHP port of pi-web-access (github.com/nicobailon/pi-web-access): `web_search`
+ * (Exa's free endpoint, DuckDuckGo, and Brave, Tavily, Jina and Perplexity with a key — several
+ * queries at once, with upstream's progress bar), `fetch_content` (pages as Markdown, PDFs through
+ * pdftotext), `get_search_content` (paging and finding through what those two stored), the activity
+ * widget (`ctrl+shift+w`), and pig's own `browse_web_page` (the live DOM from a headless Chrome)
+ * and `/search <query>`.
  *
  * The file is named after the extension because pig names an extension by its file: settings
  * that say `"disabledExtensions": ["pig-web-search"]` from the days it was bundled with pig still
@@ -35,262 +42,96 @@ spl_autoload_register(static function (string $class): void {
 });
 
 return function (ExtensionApi $pig): void {
-    $cleanDuckDuckGoUrl = static function (string $url): string {
-        if (str_starts_with($url, '//')) {
-            $url = 'https:' . $url;
-        }
+    // The configuration is read on each call, so a key added to web-search.json is used at once.
+    $tools = static fn (): WebTools => new WebTools(Config::load());
+    $providers = implode(', ', (new Searcher(new Config()))->names());
 
-        $parsed = parse_url($url);
-        if (isset($parsed['query'])) {
-            parse_str($parsed['query'], $query);
-            if (isset($query['uddg']) && is_string($query['uddg'])) {
-                return $query['uddg'];
-            }
-        }
-
-        return $url;
-    };
-
-    $parseDuckDuckGoHtml = static function (string $html, int $limit) use ($cleanDuckDuckGoUrl): array {
-        $results = [];
-
-        preg_match_all(
-            '#<h2[^>]*class="[^"]*result__title[^"]*"[^>]*>.*?<a[^>]*class="[^"]*result__url[^"]*"[^>]*href="([^"]+)"[^>]*>(.*?)</a>#is',
-            $html,
-            $titles,
-        );
-
-        preg_match_all(
-            '#<a[^>]*class="[^"]*result__snippet[^"]*"[^>]*>(.*?)</a>#is',
-            $html,
-            $snippets,
-        );
-
-        $urls = $titles[1] ?? [];
-        $rawTitles = $titles[2] ?? [];
-        $rawSnippets = $snippets[1] ?? [];
-
-        $count = min(count($urls), $limit);
-
-        for ($i = 0; $i < $count; $i++) {
-            $cleanUrl = $cleanDuckDuckGoUrl($urls[$i]);
-            $cleanTitle = html_entity_decode(trim(strip_tags($rawTitles[$i] ?? '')), ENT_QUOTES | ENT_HTML5, 'UTF-8');
-            $cleanSnippet = html_entity_decode(trim(strip_tags($rawSnippets[$i] ?? '')), ENT_QUOTES | ENT_HTML5, 'UTF-8');
-
-            if ($cleanUrl !== '' && !str_starts_with($cleanUrl, 'javascript:')) {
-                $results[] = [
-                    'title' => $cleanTitle !== '' ? $cleanTitle : $cleanUrl,
-                    'url' => $cleanUrl,
-                    'snippet' => $cleanSnippet,
-                ];
-            }
-        }
-
-        return $results;
-    };
-
-    $extractCleanText = static function (string $html): array {
-        $title = 'Web Page';
-        if (preg_match('#<title[^>]*>(.*?)</title>#is', $html, $m)) {
-            $title = html_entity_decode(trim(strip_tags($m[1])), ENT_QUOTES | ENT_HTML5, 'UTF-8');
-        }
-
-        $stripTags = ['script', 'style', 'svg', 'noscript', 'nav', 'header', 'footer', 'iframe', 'canvas'];
-        foreach ($stripTags as $tag) {
-            $html = preg_replace("#<{$tag}[^>]*>.*?</{$tag}>#is", ' ', $html) ?? $html;
-        }
-
-        $blockTags = ['p', 'div', 'article', 'section', 'li', 'tr', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'br', 'hr'];
-        foreach ($blockTags as $tag) {
-            $html = preg_replace("#<{$tag}[^>]*>#i", "\n", $html) ?? $html;
-            $html = preg_replace("#</{$tag}>#i", "\n", $html) ?? $html;
-        }
-
-        $text = strip_tags($html);
-        $text = html_entity_decode($text, ENT_QUOTES | ENT_HTML5, 'UTF-8');
-
-        $lines = explode("\n", $text);
-        $cleanLines = [];
-        $lastEmpty = false;
-
-        foreach ($lines as $line) {
-            $trimmed = trim(preg_replace('/[ \t]+/u', ' ', $line) ?? '');
-            if ($trimmed === '') {
-                if (!$lastEmpty) {
-                    $cleanLines[] = '';
-                    $lastEmpty = true;
-                }
-            } else {
-                $cleanLines[] = $trimmed;
-                $lastEmpty = false;
-            }
-        }
-
-        return [$title, implode("\n", $cleanLines)];
-    };
-
-    // 1. Tool: web_search
+    // Tool: web_search — upstream's description, parameters and progress
     $pig->registerTool(new ToolDefinition(
-        name: 'web_search',
+        name: WebTools::WEB_SEARCH,
         label: 'Web Search',
-        description: 'Search the web for real-time information, documentation, news, or technical references using DuckDuckGo. '
-            . 'Returns top search results with titles, snippets, and source URLs.',
+        description: 'Search the web for sources or answers. Full results are stored for ' . WebTools::GET_SEARCH_CONTENT . ' by responseId. Prefer 2-4 varied queries.',
         parameters: [
             'type' => 'object',
             'properties' => [
-                'query' => [
-                    'type' => 'string',
-                    'description' => 'The search query (e.g. "laravel 11 releases", "anthropic adaptive thinking api doc")',
-                ],
-                'maxResults' => [
-                    'type' => 'integer',
-                    'description' => 'Maximum number of results to return (default 5, max 10)',
-                ],
+                'query' => ['type' => 'string'],
+                'queries' => ['type' => 'array', 'items' => ['type' => 'string'], 'description' => 'Run concurrently (up to three at a time); vary the angle'],
+                'numResults' => ['type' => 'integer', 'minimum' => 1, 'maximum' => 20, 'description' => 'Default 5'],
+                'includeContent' => ['type' => 'boolean', 'description' => 'Also fetch full page content'],
+                'recencyFilter' => ['type' => 'string', 'enum' => ['day', 'week', 'month', 'year']],
+                'domainFilter' => ['type' => 'array', 'items' => ['type' => 'string'], 'description' => 'Prefix - to exclude'],
+                'category' => ['type' => 'string', 'description' => 'Exa only, e.g. news'],
+                'provider' => ['type' => 'string', 'description' => "Default auto; one of {$providers}"],
             ],
-            'required' => ['query'],
         ],
-        execute: static function (string $id, array $params, ?Closure $onUpdate, ExtensionContext $ctx, ?AbortSignal $signal) use ($parseDuckDuckGoHtml): AgentToolResult {
-            $signal?->throwIfAborted();
-
-            $query = trim((string) ($params['query'] ?? ''));
-            if ($query === '') {
-                throw new \InvalidArgumentException('Query must not be empty');
-            }
-
-            $maxResults = max(1, min(10, (int) ($params['maxResults'] ?? 5)));
-
-            $http = new HttpClient(15.0);
-            $headers = [
-                'User-Agent' => 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/123.0.0.0 Safari/537.36',
-                'Accept' => 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
-                'Content-Type' => 'application/x-www-form-urlencoded',
-                'Accept-Language' => 'en-US,en;q=0.9',
-            ];
-
-            $request = new Request(
-                'POST',
-                'https://html.duckduckgo.com/html/',
-                $headers,
-                'q=' . urlencode($query),
-            );
-
-            try {
-                $response = $http->follow($request, $signal);
-            } catch (\Throwable $e) {
-                throw new \RuntimeException("Web search failed for '{$query}': " . $e->getMessage());
-            }
-
-            if ($response->status !== 200) {
-                throw new \RuntimeException("DuckDuckGo returned HTTP status {$response->status}");
-            }
-
-            $html = $response->body->all();
-            $results = $parseDuckDuckGoHtml($html, $maxResults);
-
-            if ($results === []) {
-                return new AgentToolResult(
-                    [new TextContent("No search results found for \"{$query}\". Try refined keywords.")],
-                    ['query' => $query, 'results' => []],
-                );
-            }
-
-            $markdown = "Search results for \"{$query}\":\n\n";
-            foreach ($results as $i => $item) {
-                $num = $i + 1;
-                $markdown .= "{$num}. [{$item['title']}]({$item['url']})\n";
-                if ($item['snippet'] !== '') {
-                    $markdown .= "   {$item['snippet']}\n";
-                }
-                $markdown .= "\n";
-            }
-
-            return new AgentToolResult(
-                [new TextContent(trim($markdown))],
-                ['query' => $query, 'results' => $results],
-            );
+        execute: static function (string $id, array $params, ?Closure $onUpdate, ExtensionContext $ctx, ?AbortSignal $signal) use ($tools): AgentToolResult {
+            return $tools()->webSearch($params, $signal, $onUpdate);
         },
+        renderCall: static fn (array $args, $theme): ?Text => Render::searchCall($args, $theme),
+        renderResult: static fn (AgentToolResult $result, $options, $theme): ?Text => Render::searchResult($result, $options, $theme),
+        promptSnippet: 'Web research. Prefer {queries:[...]} with 2-4 varied angles; omit provider unless overriding the default.',
     ));
 
-    // 2. Tool: fetch_web_page
+    // Tool: fetch_content
     $pig->registerTool(new ToolDefinition(
-        name: 'fetch_web_page',
-        label: 'Fetch Web Page',
-        description: 'Fetch the readable text content of a web page by URL, stripped of scripts, navigation, and styles. '
-            . 'Useful for reading documentation, API references, or articles found via web_search. '
-            . 'Reads what the server sends: if the result is empty or a "enable JavaScript" shell, use browse_web_page instead.',
+        name: WebTools::FETCH_CONTENT,
+        label: 'Fetch Content',
+        description: 'Fetch web pages and PDFs as readable text (Markdown). Content is stored for ' . WebTools::GET_SEARCH_CONTENT
+            . ' by responseId. For a page built by JavaScript that comes back empty, use browse_web_page.',
         parameters: [
             'type' => 'object',
             'properties' => [
-                'url' => [
-                    'type' => 'string',
-                    'description' => 'The full HTTP or HTTPS URL of the page to fetch',
-                ],
-                'maxLength' => [
-                    'type' => 'integer',
-                    'description' => 'Maximum characters of text to return (default 30000, max 60000)',
-                ],
+                'url' => ['type' => 'string'],
+                'urls' => ['type' => 'array', 'items' => ['type' => 'string']],
             ],
-            'required' => ['url'],
         ],
-        execute: static function (string $id, array $params, ?Closure $onUpdate, ExtensionContext $ctx, ?AbortSignal $signal) use ($extractCleanText): AgentToolResult {
-            $signal?->throwIfAborted();
-
-            $url = trim((string) ($params['url'] ?? ''));
-            if ($url === '' || (!str_starts_with($url, 'http://') && !str_starts_with($url, 'https://'))) {
-                throw new \InvalidArgumentException("Invalid web page URL '{$url}'. URL must start with http:// or https://");
-            }
-
-            $maxLength = max(1000, min(60000, (int) ($params['maxLength'] ?? 30000)));
-
-            $http = new HttpClient(15.0);
-            $headers = [
-                'User-Agent' => 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/123.0.0.0 Safari/537.36',
-                'Accept' => 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
-                'Accept-Language' => 'en-US,en;q=0.9',
-            ];
-
-            try {
-                $response = $http->follow(new Request('GET', $url, $headers), $signal);
-            } catch (\Throwable $e) {
-                throw new \RuntimeException("Failed to fetch '{$url}': " . $e->getMessage());
-            }
-
-            if ($response->status < 200 || $response->status >= 400) {
-                throw new \RuntimeException("Web server responded with HTTP status {$response->status} for {$url}");
-            }
-
-            $rawBody = $response->body->all();
-            $contentType = strtolower($response->header('content-type') ?? '');
-
-            if (str_contains($contentType, 'application/json') || str_contains($contentType, 'text/plain')) {
-                $text = $rawBody;
-                $title = basename(parse_url($url, PHP_URL_PATH) ?: 'document');
-            } else {
-                [$title, $text] = $extractCleanText($rawBody);
-            }
-
-            $truncated = false;
-            if (mb_strlen($text) > $maxLength) {
-                $text = mb_substr($text, 0, $maxLength) . "\n\n... [Content truncated at {$maxLength} characters]";
-                $truncated = true;
-            }
-
-            $output = "# {$title}\nSource: {$url}\n\n" . trim($text);
-
-            return new AgentToolResult(
-                [new TextContent($output)],
-                ['url' => $url, 'title' => $title, 'truncated' => $truncated],
-            );
+        execute: static function (string $id, array $params, ?Closure $onUpdate, ExtensionContext $ctx, ?AbortSignal $signal) use ($tools): AgentToolResult {
+            return $tools()->fetchContent($params, $signal, $onUpdate);
         },
+        renderCall: static fn (array $args, $theme): ?Text => Render::fetchCall($args, $theme),
+        renderResult: static fn (AgentToolResult $result, $options, $theme): ?Text => Render::fetchResult($result, $options, $theme),
+        promptSnippet: 'Use to fetch URL content.',
     ));
 
-    // 3. Tool: browse_web_page — the same page, rendered by the Chrome on this machine
+    // Tool: get_search_content
+    $pig->registerTool(new ToolDefinition(
+        name: WebTools::GET_SEARCH_CONTENT,
+        label: 'Get Search Content',
+        description: 'Page through or search stored content from ' . WebTools::WEB_SEARCH . ' and ' . WebTools::FETCH_CONTENT . ' by responseId.',
+        parameters: [
+            'type' => 'object',
+            'properties' => [
+                'responseId' => ['type' => 'string'],
+                'query' => ['type' => 'string'],
+                'queryIndex' => ['type' => 'integer', 'minimum' => 0],
+                'url' => ['type' => 'string'],
+                'urlIndex' => ['type' => 'integer', 'minimum' => 0],
+                'offset' => ['type' => 'integer', 'minimum' => 0],
+                'limit' => ['type' => 'integer', 'minimum' => 1, 'description' => 'Characters, default the maximum'],
+                'findText' => [
+                    'anyOf' => [
+                        ['type' => 'string', 'minLength' => 1, 'maxLength' => 500],
+                        ['type' => 'array', 'items' => ['type' => 'string', 'minLength' => 1, 'maxLength' => 500], 'minItems' => 1, 'maxItems' => 10],
+                    ],
+                    'description' => 'Find passages instead of paging',
+                ],
+                'findMode' => ['type' => 'string', 'enum' => ['exact', 'case-insensitive', 'fuzzy']],
+            ],
+            'required' => ['responseId'],
+        ],
+        execute: static function (string $id, array $params, ?Closure $onUpdate, ExtensionContext $ctx, ?AbortSignal $signal) use ($tools): AgentToolResult {
+            return $tools()->getSearchContent($params);
+        },
+        promptSnippet: 'Use after ' . WebTools::WEB_SEARCH . ' and ' . WebTools::FETCH_CONTENT . ' to read stored content; findText finds passages without paging.',
+    ));
+
+    // Tool: browse_web_page — the same page, rendered by the Chrome on this machine
     $pig->registerTool(new ToolDefinition(
         name: 'browse_web_page',
         label: 'Browse Web Page',
         description: 'Render a web page in a headless Chrome and return the text of the live DOM after its JavaScript has run. '
-            . 'For single-page apps, dashboards and docs sites that fetch_web_page returns empty or as a loading shell. '
-            . 'Slower than fetch_web_page (a few seconds) and needs Chrome installed; prefer fetch_web_page for plain pages.',
+            . 'For single-page apps, dashboards and docs sites that fetch_content returns empty or as a loading shell. '
+            . 'Slower than fetch_content (a few seconds) and needs Chrome installed; prefer fetch_content for plain pages.',
         parameters: [
             'type' => 'object',
             'properties' => [
@@ -350,17 +191,31 @@ return function (ExtensionApi $pig): void {
         },
     ));
 
-    // 4. Command: /search <query>
+    // The activity widget — upstream's `ctrl+shift+w`, the last ten requests while it is shown.
+    $widget = ['visible' => false, 'unsubscribe' => null];
+    $pig->registerShortcut(Config::load()->activityShortcut(), static function (ExtensionContext $ctx) use (&$widget): void {
+        $widget['visible'] = !$widget['visible'];
+
+        if ($widget['visible']) {
+            $draw = static fn () => $ctx->ui->setWidget('web-activity', Render::activity($ctx->ui->theme()));
+            $widget['unsubscribe'] = Activity::onUpdate($draw);
+            $draw();
+        } else {
+            ($widget['unsubscribe'] ?? static fn () => null)();
+            $widget['unsubscribe'] = null;
+            $ctx->ui->setWidget('web-activity', null);
+        }
+    }, 'Toggle web search activity');
+
+    // Command: /search <query>
     $pig->registerCommand(
         'search',
-        static function (string $query, ExtensionContext $ctx) use ($pig): void {
+        static function (string $query, ExtensionContext $ctx) use ($tools): void {
             $query = trim($query);
+
             if ($query === '') {
-                if ($ctx->hasUi) {
-                    $ctx->ui->notify('Usage: /search <query>', 'warning');
-                } else {
-                    echo "Usage: /search <query>\n";
-                }
+                $ctx->hasUi ? $ctx->ui->notify('Usage: /search <query>', 'warning') : print("Usage: /search <query>\n");
+
                 return;
             }
 
@@ -368,20 +223,9 @@ return function (ExtensionApi $pig): void {
                 $ctx->ui->notify("Searching web for \"{$query}\"…", 'info');
             }
 
-            $tool = $pig->tool('web_search');
-            if ($tool === null) {
-                return;
-            }
-
-            $res = $tool->execute('cmd_search', ['query' => $query, 'maxResults' => 5], $ctx->signal);
-            $text = $res->content[0]->text ?? 'No results.';
-
-            if ($ctx->hasUi) {
-                $ctx->ui->notify($text, 'info');
-            } else {
-                echo $text, "\n";
-            }
+            $text = $tools()->webSearch(['query' => $query], $ctx->signal)->content[0]->text ?? 'No results.';
+            $ctx->hasUi ? $ctx->ui->notify($text, 'info') : print($text . "\n");
         },
-        description: 'Search the web using DuckDuckGo: /search <query>',
+        description: 'Search the web: /search <query>',
     );
 };
