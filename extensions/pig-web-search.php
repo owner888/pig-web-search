@@ -8,6 +8,7 @@ use Pig\Async\AbortSignal;
 use Pig\CodingAgent\Extensions\ToolDefinition;
 use Pig\CodingAgent\Extensions\ExtensionApi;
 use Pig\CodingAgent\Extensions\ExtensionContext;
+use Pig\CodingAgent\Session\CustomEntry;
 use PigWebSearch\Activity;
 use PigWebSearch\Config;
 use PigWebSearch\HeadlessBrowser;
@@ -199,7 +200,13 @@ return function (ExtensionApi $pig): void {
         $pig->appendEntry(Storage::ENTRY_TYPE, $data);
     });
     $restore = static function (mixed $event, ExtensionContext $ctx): void {
-        Storage::restore(array_map(static fn ($entry): mixed => $entry->data, $ctx->store?->customEntries(Storage::ENTRY_TYPE) ?? []));
+        $notes = [];
+        foreach ($ctx->sessionManager?->getBranch() ?? [] as $entry) {
+            if ($entry->message instanceof CustomEntry && $entry->message->customType === Storage::ENTRY_TYPE) {
+                $notes[] = $entry->message->data;
+            }
+        }
+        Storage::restore($notes);
     };
     $pig->on('session_start', $restore);
     $pig->on('session_tree', $restore);

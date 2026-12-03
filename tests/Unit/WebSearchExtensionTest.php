@@ -92,6 +92,29 @@ final class WebSearchExtensionTest extends TestCase
         $this->assertArrayHasKey('search', $searchExt->api->commands());
     }
 
+    public function testTheExtensionRestoresOnlyTheCurrentSessionBranch(): void
+    {
+        $root = dirname(__DIR__, 2);
+        [$loaded, $errors] = ExtensionLoader::load($root, cliPaths: [$root . '/extensions/pig-web-search.php']);
+        $this->assertSame([], $errors);
+        $extension = array_values(array_filter($loaded, static fn ($item): bool => $item->name === 'pig-web-search'))[0];
+        $store = \Pig\CodingAgent\Session\SessionManager::previewOf($root, [new \Pig\Ai\UserMessage('question')]);
+        $first = $store->leaf();
+        $store->appendCustomEntry(\PigWebSearch\Storage::ENTRY_TYPE, ['id' => 'old', 'type' => 'fetch', 'timestamp' => 1, 'urls' => []]);
+        $runner = new \Pig\CodingAgent\Extensions\ExtensionRunner([$extension], $root, $store);
+        $runner->initialize(static fn () => null);
+        ($extension->api->handlers('session_start')[0])(null, $runner->context());
+        $this->assertNotNull(\PigWebSearch\Storage::get('old'));
+
+        $store->goTo($first);
+        $store->appendCustomEntry(\PigWebSearch\Storage::ENTRY_TYPE, ['id' => 'new', 'type' => 'fetch', 'timestamp' => 2, 'urls' => []]);
+        ($extension->api->handlers('session_tree')[0])(null, $runner->context());
+        $this->assertNull(\PigWebSearch\Storage::get('old'));
+        $this->assertNotNull(\PigWebSearch\Storage::get('new'));
+        \PigWebSearch\Storage::clear();
+        \PigWebSearch\Storage::persistWith(null);
+    }
+
     public function testAClientFrameIsMaskedAndTheSameBytesComeBackOut(): void
     {
         foreach (['hi', str_repeat('x', 200), str_repeat('y', 70_000)] as $payload) {

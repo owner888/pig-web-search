@@ -4,6 +4,12 @@ What changed, newest first, in pig's format: `## [x.y.z] - YYYY-MM-DD`, then onl
 have entries (`### New Features`, `### Added`, `### Changed`, `### Fixed`). Notes under
 `## Unreleased` belong to no version yet; the version itself lives in the git tag.
 
+## Unreleased
+
+### Changed
+
+- Restore saved search results from the read-only session manager's current branch instead of the former writable context store.
+
 ## [0.3.0] - 2026-12-02
 
 ### New Features
