@@ -79,7 +79,15 @@ The tests run against a pig checkout:
 PIG_DIR=~/path/to/pig ~/path/to/pig/vendor/bin/phpunit -c phpunit.xml
 ```
 
-`PIG_DIR` defaults to a `pig` directory next to this package. The page reader in `src/Reader/` is pig-antigravity's `WebFetch` reader, copied; the test that renders a page needs Chrome and is skipped without it.
+`PIG_DIR` defaults to a `pig` directory next to this package. The page reader in `src/Reader/` is pig-antigravity's `WebFetch` reader, copied. The default suite contains deterministic unit tests only.
+
+The real-browser integration test is separate and optional:
+
+```bash
+PIG_DIR=~/path/to/pig ~/path/to/pig/vendor/bin/phpunit -c phpunit.integration.xml
+```
+
+It renders a synthetic loopback JavaScript page, needs Chrome or Chromium (skipped if unavailable), and uses a disposable browser profile. On macOS Chrome needs the normal OS HOME for local navigation; pig's state directories remain isolated. No external website or real account is used.
 
 ## License
 

@@ -79,7 +79,15 @@ DuckDuckGo 排在最后是 pig 自己加的：上游只有点名时才用它。
 PIG_DIR=~/path/to/pig ~/path/to/pig/vendor/bin/phpunit -c phpunit.xml
 ```
 
-`PIG_DIR` 默认是本包旁边的 `pig` 目录。`src/Reader/` 里的网页阅读器复制自 pig-antigravity 的 `WebFetch`；渲染页面的那个测试需要 Chrome，没有时会跳过。
+`PIG_DIR` 默认是本包旁边的 `pig` 目录。`src/Reader/` 里的网页阅读器复制自 pig-antigravity 的 `WebFetch`。默认测试集合只包含确定性的单元测试。
+
+真实浏览器集成测试独立运行：
+
+```bash
+PIG_DIR=~/path/to/pig ~/path/to/pig/vendor/bin/phpunit -c phpunit.integration.xml
+```
+
+该测试渲染本地回环 JavaScript 测试页面，需要 Chrome 或 Chromium（未安装时跳过），使用一次性浏览器配置目录。macOS 上 Chrome 的本地导航需要正常的系统 HOME，pig 的状态目录仍然隔离。不访问外部网站或真实账号。
 
 ## 许可证
 

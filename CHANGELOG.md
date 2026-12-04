@@ -4,11 +4,14 @@ What changed, newest first, in pig's format: `## [x.y.z] - YYYY-MM-DD`, then onl
 have entries (`### New Features`, `### Added`, `### Changed`, `### Fixed`). Notes under
 `## Unreleased` belong to no version yet; the version itself lives in the git tag.
 
-## Unreleased
+## [0.3.1] - 2026-12-04
+
+Requires pig 2.0.65 or newer.
 
 ### Changed
 
 - Restore saved search results from the read-only session manager's current branch instead of the former writable context store.
+- Separate the real Chrome integration test from the default unit suite. Its local JavaScript fixture uses a disposable profile and a dedicated integration configuration, without removing other browser profiles.
 
 ## [0.3.0] - 2026-12-02
 

@@ -38,5 +38,7 @@ Web search for pig, as a pig package: a PHP port of the core of
 PIG_DIR=~/Development/owner/pig ~/Development/owner/pig/vendor/bin/phpunit -c phpunit.xml
 ```
 
-`tests/FakeTransport.php` is the canned web the tool tests run against; nothing in the suite
-reaches the network.
+`tests/FakeTransport.php` is the canned web the unit tests run against; nothing in the default
+suite reaches the network. The optional real-browser integration suite uses `-c phpunit.integration.xml`
+and a synthetic loopback page with a disposable profile; it keeps pig state isolated while Chrome
+uses the normal OS HOME. It never removes profiles belonging to other browser processes.
