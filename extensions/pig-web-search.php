@@ -213,24 +213,25 @@ return function (ExtensionApi $pig): void {
 
     // The activity widget — upstream's `ctrl+shift+w`, the last ten requests while it is shown.
     $widget = ['visible' => false, 'unsubscribe' => null];
-    $pig->registerShortcut(Config::load()->activityShortcut(), static function (ExtensionContext $ctx) use (&$widget): void {
-        $widget['visible'] = !$widget['visible'];
+    $pig->registerShortcut(Config::load()->activityShortcut(), [
+        'handler' => static function (ExtensionContext $ctx) use (&$widget): void {
+            $widget['visible'] = !$widget['visible'];
 
-        if ($widget['visible']) {
-            $draw = static fn () => $ctx->ui->setWidget('web-activity', Render::activity($ctx->ui->theme()));
-            $widget['unsubscribe'] = Activity::onUpdate($draw);
-            $draw();
-        } else {
-            ($widget['unsubscribe'] ?? static fn () => null)();
-            $widget['unsubscribe'] = null;
-            $ctx->ui->setWidget('web-activity', null);
-        }
-    }, 'Toggle web search activity');
+            if ($widget['visible']) {
+                $draw = static fn () => $ctx->ui->setWidget('web-activity', Render::activity($ctx->ui->theme()));
+                $widget['unsubscribe'] = Activity::onUpdate($draw);
+                $draw();
+            } else {
+                ($widget['unsubscribe'] ?? static fn () => null)();
+                $widget['unsubscribe'] = null;
+                $ctx->ui->setWidget('web-activity', null);
+            }
+        },
+        'description' => 'Toggle web search activity',
+    ]);
 
     // Command: /search <query>
-    $pig->registerCommand(
-        'search',
-        static function (string $query, ExtensionContext $ctx) use ($tools): void {
+    $pig->registerCommand('search', ['handler' => static function (string $query, ExtensionContext $ctx) use ($tools): void {
             $query = trim($query);
 
             if ($query === '') {
@@ -245,7 +246,5 @@ return function (ExtensionApi $pig): void {
 
             $text = $tools()->webSearch(['query' => $query], $ctx->signal)->content[0]->text ?? 'No results.';
             $ctx->hasUi ? $ctx->ui->notify($text, 'info') : print($text . "\n");
-        },
-        description: 'Search the web: /search <query>',
-    );
+        }, 'description' => 'Search the web: /search <query>']);
 };

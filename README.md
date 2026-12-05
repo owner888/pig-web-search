@@ -12,7 +12,7 @@ In step with pi-web-access 0.48.0 for the parts this port has (see [What is not 
 pig install git:github.com/owner888/pig-web-search
 ```
 
-No Composer dependencies and no API key needed. Reading a PDF needs `pdftotext` (poppler); `browse_web_page` needs Chrome or Chromium.
+No Composer dependencies and no API key needed. This checkout requires pig's upstream registration-options API (after 2.0.67). Reading a PDF needs `pdftotext` (poppler); `browse_web_page` needs Chrome or Chromium.
 
 ## Tools
 
