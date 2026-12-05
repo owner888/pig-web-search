@@ -8,6 +8,7 @@ have entries (`### New Features`, `### Added`, `### Changed`, `### Fixed`). Note
 
 ### Changed
 
+- Use upstream's `ToolRenderResultOptions.isPartial` and the separate `ToolRenderContext` for result error state. Keep native partial progress and fallback display; requires the matching pig checkout after 2.0.67.
 - Use the current upstream tool callback order (`id, params, signal, onUpdate, ctx`); tool behavior is unchanged.
 - Use upstream-compatible command and shortcut registration options; requires the matching pig checkout after 2.0.67.
 

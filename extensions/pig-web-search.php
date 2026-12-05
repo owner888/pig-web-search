@@ -70,7 +70,7 @@ return function (ExtensionApi $pig): void {
             return $tools()->webSearch($params, $signal, $onUpdate);
         },
         renderCall: static fn (array $args, $theme): ?Text => Render::searchCall($args, $theme),
-        renderResult: static fn (AgentToolResult $result, $options, $theme): ?Text => Render::searchResult($result, $options, $theme),
+        renderResult: static fn (AgentToolResult $result, $options, $theme, $context): ?Text => Render::searchResult($result, $options, $theme, $context),
         promptSnippet: 'Web research. Prefer {queries:[...]} with 2-4 varied angles; omit provider unless overriding the default.',
     ));
 
@@ -92,7 +92,7 @@ return function (ExtensionApi $pig): void {
             return $tools()->fetchContent($params, $signal, $onUpdate);
         },
         renderCall: static fn (array $args, $theme): ?Text => Render::fetchCall($args, $theme),
-        renderResult: static fn (AgentToolResult $result, $options, $theme): ?Text => Render::fetchResult($result, $options, $theme),
+        renderResult: static fn (AgentToolResult $result, $options, $theme, $context): ?Text => Render::fetchResult($result, $options, $theme, $context),
         promptSnippet: 'Use to fetch URL content, direct images, and GitHub repos.',
     ));
 

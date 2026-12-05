@@ -12,7 +12,7 @@ pig 编程助手的网络搜索——[pi-web-access](https://github.com/nicobail
 pig install git:github.com/owner888/pig-web-search
 ```
 
-没有 Composer 依赖，也不需要 API key。本工作区需要 pig 2.0.67 之后的上游注册选项 API。读 PDF 需要 `pdftotext`（poppler）；`browse_web_page` 需要 Chrome 或 Chromium。
+没有 Composer 依赖，也不需要 API key。本工作区需要 pig 2.0.67 之后的上游注册选项、工具回调和渲染上下文 API。读 PDF 需要 `pdftotext`（poppler）；`browse_web_page` 需要 Chrome 或 Chromium。
 
 ## 工具
 

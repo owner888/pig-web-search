@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace PigWebSearch;
 
 use Pig\Agent\AgentToolResult;
+use Pig\CodingAgent\Extensions\ToolRenderContext;
 use Pig\CodingAgent\Extensions\ToolRenderResultOptions;
 use Pig\CodingAgent\Theme\Theme;
 use Pig\Tui\Components\Text;
@@ -45,11 +46,11 @@ final class Render
         return new Text(implode("\n", $lines), 0, 0);
     }
 
-    public static function searchResult(AgentToolResult $result, ToolRenderResultOptions $options, Theme $theme): ?Text
+    public static function searchResult(AgentToolResult $result, ToolRenderResultOptions $options, Theme $theme, ToolRenderContext $context): ?Text
     {
         $details = is_array($result->details) ? $result->details : [];
 
-        if ($options->partial || $options->isError || !isset($details['totalResults'])) {
+        if ($options->isPartial || $context->isError || !isset($details['totalResults'])) {
             return null;
         }
 
@@ -104,11 +105,11 @@ final class Render
         return new Text($title . $theme->fg('accent', $first) . (count($urls) > 1 ? $theme->fg('muted', ' +' . (count($urls) - 1) . ' more') : ''), 0, 0);
     }
 
-    public static function fetchResult(AgentToolResult $result, ToolRenderResultOptions $options, Theme $theme): ?Text
+    public static function fetchResult(AgentToolResult $result, ToolRenderResultOptions $options, Theme $theme, ToolRenderContext $context): ?Text
     {
         $details = is_array($result->details) ? $result->details : [];
 
-        if ($options->partial || $options->isError || !isset($details['successful'])) {
+        if ($options->isPartial || $context->isError || !isset($details['successful'])) {
             return null;
         }
 

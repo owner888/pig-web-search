@@ -7,6 +7,7 @@ namespace PigWebSearch\Test\Unit;
 use PHPUnit\Framework\TestCase;
 use Pig\Agent\AgentToolResult;
 use Pig\Ai\TextContent;
+use Pig\CodingAgent\Extensions\ToolRenderContext;
 use Pig\CodingAgent\Extensions\ToolRenderResultOptions;
 use Pig\CodingAgent\Theme\Themes;
 use PigWebSearch\Activity;
@@ -27,8 +28,9 @@ final class RenderTest extends TestCase
         $theme = Themes::theme();
         $partial = new AgentToolResult([new TextContent('Searching "q" (0/1 complete)...')], ['phase' => 'search', 'progress' => 0.5, 'currentQuery' => 'q']);
 
-        $this->assertNull(Render::searchResult($partial, new ToolRenderResultOptions(partial: true), $theme));
-        $this->assertNull(Render::fetchResult($partial, new ToolRenderResultOptions(partial: true), $theme));
+        $context = new ToolRenderContext([], 'fixture', static fn () => null, null, new \stdClass(), sys_get_temp_dir(), true, true, true, false, false, false, null, 1, null);
+        $this->assertNull(Render::searchResult($partial, new ToolRenderResultOptions(isPartial: true), $theme, $context));
+        $this->assertNull(Render::fetchResult($partial, new ToolRenderResultOptions(isPartial: true), $theme, $context));
     }
 
     public function testTheActivityWidgetListsEachRequest(): void
