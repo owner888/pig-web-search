@@ -8,6 +8,7 @@ have entries (`### New Features`, `### Added`, `### Changed`, `### Fixed`). Note
 
 ### Changed
 
+- Use the current upstream tool callback order (`id, params, signal, onUpdate, ctx`); tool behavior is unchanged.
 - Use upstream-compatible command and shortcut registration options; requires the matching pig checkout after 2.0.67.
 
 ## [0.3.1] - 2026-12-04

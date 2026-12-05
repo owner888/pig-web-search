@@ -66,7 +66,7 @@ return function (ExtensionApi $pig): void {
                 'provider' => ['type' => 'string', 'description' => "Default auto; one of {$providers}"],
             ],
         ],
-        execute: static function (string $id, array $params, ?Closure $onUpdate, ExtensionContext $ctx, ?AbortSignal $signal) use ($tools): AgentToolResult {
+        execute: static function (string $id, array $params, ?AbortSignal $signal, ?Closure $onUpdate, ExtensionContext $ctx) use ($tools): AgentToolResult {
             return $tools()->webSearch($params, $signal, $onUpdate);
         },
         renderCall: static fn (array $args, $theme): ?Text => Render::searchCall($args, $theme),
@@ -88,7 +88,7 @@ return function (ExtensionApi $pig): void {
                 'forceClone' => ['type' => 'boolean', 'description' => 'Clone GitHub repos over the size limit'],
             ],
         ],
-        execute: static function (string $id, array $params, ?Closure $onUpdate, ExtensionContext $ctx, ?AbortSignal $signal) use ($tools): AgentToolResult {
+        execute: static function (string $id, array $params, ?AbortSignal $signal, ?Closure $onUpdate, ExtensionContext $ctx) use ($tools): AgentToolResult {
             return $tools()->fetchContent($params, $signal, $onUpdate);
         },
         renderCall: static fn (array $args, $theme): ?Text => Render::fetchCall($args, $theme),
@@ -122,7 +122,7 @@ return function (ExtensionApi $pig): void {
             ],
             'required' => ['responseId'],
         ],
-        execute: static function (string $id, array $params, ?Closure $onUpdate, ExtensionContext $ctx, ?AbortSignal $signal) use ($tools): AgentToolResult {
+        execute: static function (string $id, array $params, ?AbortSignal $signal, ?Closure $onUpdate, ExtensionContext $ctx) use ($tools): AgentToolResult {
             return $tools()->getSearchContent($params);
         },
         promptSnippet: 'Use after ' . WebTools::WEB_SEARCH . ' and ' . WebTools::FETCH_CONTENT . ' to read stored content; findText finds passages without paging.',
@@ -153,7 +153,7 @@ return function (ExtensionApi $pig): void {
             ],
             'required' => ['url'],
         ],
-        execute: static function (string $id, array $params, ?Closure $onUpdate, ExtensionContext $ctx, ?AbortSignal $signal): AgentToolResult {
+        execute: static function (string $id, array $params, ?AbortSignal $signal, ?Closure $onUpdate, ExtensionContext $ctx): AgentToolResult {
             $signal?->throwIfAborted();
 
             $url = trim((string) ($params['url'] ?? ''));
